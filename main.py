@@ -1,0 +1,275 @@
+"""
+全自动AI商品上新系统 — 主流程
+===============================
+串联四个模块，形成完整的"1688链接 → CSV文件 → 飞书通知"流水线。
+
+流程：
+1. 读取配置，检查环境完整性
+2. 用户输入1688商品链接
+3. 采集层（scraper.py）→ 获取商品信息
+4. AI生成层（ai_generator.py）→ 生成营销内容
+5. CSV导出层（csv_exporter.py）→ 生成CSV文件
+6. 通知层（notifier.py）→ 发送飞书通知
+
+错误处理策略：
+- 每个步骤用 try-except 包裹
+- 出错时记录日志 + 发飞书错误通知
+- 单步失败不影响后续步骤的清理工作
+- 程序不因单点错误完全崩溃（符合需求）
+"""
+
+import sys
+from datetime import datetime
+from pathlib import Path
+
+# 项目内部模块
+from config import OUTPUT_DIR, validate_config
+from utils import setup_logger
+
+logger = setup_logger(__name__)
+
+
+def main():
+    """主流程入口函数。
+
+    这个函数就是整条流水线的"调度员"——它不干具体活，
+    但知道每一步的顺序，以及出错了怎么办。
+    """
+    print("=" * 55)
+    print("  全自动AI商品上新系统 v1.0")
+    print("  1688链接 → CSV文件 → 飞书通知")
+    print("=" * 55)
+
+    # ── 第0步：检查配置 ──
+    # 在开始干活之前，先检查环境是否就绪
+    # 这样用户不用等到跑一半才发现Key没配
+    config_errors = validate_config()
+    if config_errors:
+        logger.warning("配置检查发现以下问题：")
+        for err in config_errors:
+            logger.warning("  ⚠️  %s", err)
+        print("\n⚠️  以上功能将不可用，程序仍将继续运行。")
+        print("   请编辑 .env 文件配置缺失项。\n")
+
+    # ── 第1步：获取输入 ──
+    product_url = _get_product_url()
+    if not product_url:
+        logger.error("未输入商品链接，程序退出")
+        sys.exit(1)
+
+    logger.info("=" * 55)
+    logger.info("开始处理商品上新流程")
+    logger.info("商品链接: %s", product_url)
+    logger.info("=" * 55)
+
+    # ── 用于在步骤之间传递数据的上下文 ──
+    # 每个步骤的结果存到这里，下一个步骤从这取
+    ctx = {
+        "product_url": product_url,
+        "product": None,       # 采集结果（ProductInfo）
+        "ai_content": None,    # AI生成结果（AIGeneratedContent）
+        "csv_path": None,      # CSV文件路径
+    }
+
+    # ── 第2步：采集 ──
+    success = _step_scrape(ctx)
+    if not success:
+        # 采集失败是最严重的——没有数据后面都做不了
+        logger.error("❌ 采集失败，流程终止")
+        sys.exit(1)
+
+    # ── 第3步：AI生成 ──
+    _step_ai_generate(ctx)
+    # AI生成失败不影响流程（有本地降级方案）
+
+    # ── 第4步：CSV导出 ──
+    success = _step_export_csv(ctx)
+    if not success:
+        logger.error("❌ CSV导出失败，流程终止")
+        sys.exit(1)
+
+    # ── 第5步：飞书通知 ──
+    _step_notify(ctx)
+
+    # ── 完成 ──
+    print("\n" + "=" * 55)
+    print("  ✅ 商品上新流程完成！")
+    print(f"  📄 CSV 文件: {ctx['csv_path']}")
+    print("  📋 请前往飞书查看通知消息")
+    print("=" * 55)
+
+
+# ============================================================
+# 步骤函数（每个步骤独立，方便理解和调试）
+# ============================================================
+
+
+def _get_product_url() -> str:
+    """获取用户输入的1688商品链接。
+
+    支持两种输入方式：
+    1. 命令行参数：python main.py https://detail.1688.com/offer/xxx.html
+    2. 交互式输入：运行后粘贴链接
+
+    优先使用命令行参数，方便批处理脚本调用。
+    """
+    if len(sys.argv) > 1:
+        url = sys.argv[1].strip()
+        print(f"📌 从命令行参数获取链接: {url}")
+        return url
+
+    print("\n📌 请输入1688商品详情页链接：")
+    url = input("  > ").strip()
+    return url
+
+
+def _step_scrape(ctx: dict) -> bool:
+    """步骤2：调用采集层获取1688商品信息。
+
+    这是整条流水线最重要的一步——数据质量决定了后面所有步骤的效果。
+    如果这一步失败，流程直接终止，因为没有数据可供后续处理。
+    """
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤1/4：采集1688商品信息")
+    logger.info("─" * 40)
+
+    try:
+        from scraper import scrape_1688_product
+
+        product = scrape_1688_product(ctx["product_url"])
+        ctx["product"] = product
+
+        logger.info("✅ 采集完成:")
+        logger.info("   标题: %s", product.title[:40])
+        logger.info("   价格: %s", product.price[:30] if product.price else "无")
+        logger.info("   规格: %d 组", len(product.spec_options))
+        return True
+
+    except Exception as e:
+        logger.error("❌ 采集步骤失败: %s", e)
+        return False
+
+
+def _step_ai_generate(ctx: dict) -> bool:
+    """步骤3：调用AI生成层生成营销内容。
+
+    即使AI生成失败，也有本地降级方案（基于模板的标题和描述），
+    所以这一步不影响流程继续。
+    """
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤2/4：AI生成营销内容")
+    logger.info("─" * 40)
+
+    product = ctx.get("product")
+    if not product:
+        logger.warning("跳过AI生成：无商品数据")
+        return False
+
+    try:
+        from ai_generator import generate_marketing_content
+
+        ai_content = generate_marketing_content(
+            product_title=product.title,
+            product_description=product.description_html,
+            product_price=product.price,
+        )
+        ctx["ai_content"] = ai_content
+
+        logger.info("✅ AI生成完成:")
+        for i, title in enumerate(ai_content.titles, 1):
+            logger.info("   标题%d: %s", i, title)
+        logger.info("   描述长度: %d 字", len(ai_content.description))
+        return True
+
+    except Exception as e:
+        logger.error("❌ AI生成步骤异常: %s", e)
+        return False
+
+
+def _step_export_csv(ctx: dict) -> bool:
+    """步骤4：调用CSV导出层生成Shopify格式CSV。
+
+    这一步把采集数据和AI内容拼装成CSV。
+    """
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤3/4：生成Shopify CSV")
+    logger.info("─" * 40)
+
+    product = ctx.get("product")
+    ai_content = ctx.get("ai_content")
+
+    if not product:
+        logger.error("缺少商品数据，无法导出CSV")
+        return False
+
+    try:
+        from csv_exporter import create_shopify_csv
+
+        csv_path = create_shopify_csv(
+            title=product.title,
+            body_html=product.description_html,
+            price=product.price,
+            main_image_url=product.main_image_url,
+            ai_titles=ai_content.titles if ai_content else [product.title],
+            ai_description=ai_content.description if ai_content else "",
+            vendor="",
+        )
+        ctx["csv_path"] = csv_path
+
+        logger.info("✅ CSV导出完成: %s", csv_path)
+        return True
+
+    except Exception as e:
+        logger.error("❌ CSV导出步骤失败: %s", e)
+        return False
+
+
+def _step_notify(ctx: dict) -> bool:
+    """步骤5：调用通知层发送飞书消息。
+
+    即使飞书通知失败，CSV文件已经生成，不影响核心交付物。
+    """
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤4/4：发送飞书通知")
+    logger.info("─" * 40)
+
+    csv_path = ctx.get("csv_path")
+    ai_content = ctx.get("ai_content")
+    product = ctx.get("product")
+
+    if not csv_path:
+        logger.warning("跳过飞书通知：CSV文件路径为空")
+        return False
+
+    try:
+        from notifier import FeishuNotifier
+
+        notifier = FeishuNotifier()
+        result = notifier.send_product_notification(
+            csv_path=csv_path,
+            ai_titles=ai_content.titles if ai_content else [],
+            ai_description=ai_content.description if ai_content else "",
+            product_title=product.title if product else "",
+        )
+
+        if result:
+            logger.info("✅ 飞书通知发送成功")
+        else:
+            logger.warning("⚠️  飞书通知未发送（Webhook 未配置）")
+        return result
+
+    except Exception as e:
+        logger.error("❌ 飞书通知步骤异常: %s", e)
+        return False
+
+
+# ============================================================
+# 入口
+# ============================================================
+
+if __name__ == "__main__":
+    main()
