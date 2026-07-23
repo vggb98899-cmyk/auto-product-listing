@@ -126,23 +126,29 @@ def init_browser() -> Page:
 # 登录检测（复用 1688_scraper_v3.py 的思路）
 # ============================================================
 
-def ensure_login(page: Page) -> None:
+def ensure_login(page: Page, product_url: str = "") -> None:
     """检测1688登录状态，未登录则等待用户手动登录。
 
     原理：
     - 1688 的商品详情页如果未登录，会跳转到登录页
-    - 打开任意1688页面，检查 URL 是否包含 "login" 或 "signin"
+    - 直接打开商品详情页，检查 URL 是否包含 "login" 或 "signin"
     - 如果检测到登录页，等待用户在浏览器中手动完成登录
     - 登录成功后 URL 会跳回正常页面
 
     为什么需要这一步：
     - 很多1688商品的"价格"和"起批量"信息，未登录时看不到
     - 详情描述也可能受限
+
+    为什么不先打开 www.1688.com 首页：
+    - 有些网络环境下 www.1688.com 可能被限制，但 detail.1688.com 正常
+    - 直接打开商品页更直接，少一次页面跳转
     """
     logger.info("正在检查1688登录状态...")
 
-    # 先打开1688首页检测登录状态
-    page.goto("https://www.1688.com", wait_until="domcontentloaded", timeout=PAGE_LOAD_TIMEOUT)
+    # 直接打开商品详情页检测登录状态（跳过 www.1688.com 首页）
+    # 如果已登录，会正常显示商品页；如果未登录，会自动跳转到登录页
+    target_url = product_url or "https://www.1688.com"
+    page.goto(target_url, wait_until="domcontentloaded", timeout=PAGE_LOAD_TIMEOUT)
     page.wait_for_timeout(3000)
 
     # ── 判断是否在登录页 ──
@@ -509,7 +515,8 @@ def scrape_1688_product(product_url: str) -> ProductInfo:
     page = init_browser()
     try:
         # ── 第2步：检查登录 ──
-        ensure_login(page)
+        # 直接传商品链接，跳过 www.1688.com 首页访问
+        ensure_login(page, product_url)
 
         # ── 第3步：采集页面HTML ──
         html = fetch_product_page(product_url)
