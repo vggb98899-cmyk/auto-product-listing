@@ -203,7 +203,7 @@ def _is_visible(element) -> bool:
 # 商品信息采集
 # ============================================================
 
-def fetch_product_page(product_url: str) -> str:
+def fetch_product_page(page: Page, product_url: str) -> str:
     """打开商品详情页，等待加载完成，返回页面 HTML。
 
     Args:
@@ -519,7 +519,7 @@ def scrape_1688_product(product_url: str) -> ProductInfo:
         ensure_login(page, product_url)
 
         # ── 第3步：采集页面HTML ──
-        html = fetch_product_page(product_url)
+        html = fetch_product_page(page, product_url)
 
         # ── 第4步：提取信息 ──
         product = ProductInfo(
