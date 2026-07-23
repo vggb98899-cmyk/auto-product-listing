@@ -263,17 +263,32 @@ def extract_title(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     title = ""
 
-    # 方法1：从 meta 标签获取（最稳定）
-    meta_desc = soup.find("meta", attrs={"name": "description"})
-    if meta_desc and meta_desc.get("content"):
-        title = meta_desc["content"].strip()
-        # meta description 是整个页面简介，可能包含杂音，只取前一部分
-        # 通常商品标题在 description 的开头
+    # 方法1：从 <title> 标签获取（网页标题，最稳定）
+    # 1688的title格式通常是 "商品名_店铺名_1688"
+    title_tag = soup.find("title")
+    if title_tag and title_tag.get_text(strip=True):
+        title = title_tag.get_text(strip=True)
+        # 清理：去掉 "_店铺名_1688" 后缀
+        # 用分割取第一部分
+        for sep in ["_", "-", "—", "｜", "|"]:
+            parts = title.split(sep)
+            if len(parts) >= 2:
+                # 如果第一部分明显比第二部分长，说明第一部分是商品名
+                title = parts[0].strip()
+                break
 
-    # 方法2：查找常见的标题容器
-    if not title:
+    # 方法2：og:title meta 标签
+    if not title or len(title) < 5:
+        og_title = soup.find("meta", attrs={"property": "og:title"})
+        if og_title and og_title.get("content"):
+            title = og_title["content"].strip()
+
+    # 方法3：查找常见的标题容器（CSS class 含 title/product/offer 的 h1）
+    if not title or len(title) < 5:
         for selector in [
             "h1[class*='title']",
+            "h1[class*='product']",
+            "h1[class*='offer']",
             "h1",
             "[class*='detail-title']",
             "[class*='product-title']",
@@ -282,7 +297,8 @@ def extract_title(html: str) -> str:
             el = soup.select_one(selector)
             if el:
                 title = el.get_text(strip=True)
-                break
+                if len(title) > 5:
+                    break
 
     # 清理
     title = re.sub(r"\s+", " ", title).strip()
