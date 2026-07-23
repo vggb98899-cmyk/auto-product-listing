@@ -597,6 +597,12 @@ def scrape_1688_product(product_url: str) -> ProductInfo:
             spec_options=extract_spec_options(html),
         )
 
+        # ── 第5步：内容有效性校验 ──
+        # 如果标题为空或小于3个字，说明页面可能是空页面或无法识别
+        # 此时不应生成CSV，直接抛异常让batch_processor标记为失败
+        if not product.title or len(product.title) < 3:
+            raise ValueError("页面内容为空或标题无法识别（可能是无效链接或反爬拦截）")
+
         logger.info("[OK] 采集完成: %s", product)
         return product
 
