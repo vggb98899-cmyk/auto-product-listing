@@ -93,7 +93,7 @@ class FeishuNotifier:
         desc_preview = ai_description[:200] if ai_description else "（无）"
 
         content = (
-            f"**📦 商品上新通知**\n"
+            f"**【全自动AI商品上新系统】商品上新通知**\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"**商品标题：** {product_title or ai_titles[0] if ai_titles else '未知'}\n"
             f"\n"
