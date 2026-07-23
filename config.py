@@ -38,11 +38,8 @@ FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "")
 # 图片转存配置（v3.0）
 # ============================================================
 
-# imgbb 图床 API Key（从 https://imgbb.com 注册后获取，免费）
-IMGBB_API_KEY = os.getenv("IMGBB_API_KEY", "")
-
-# 是否启用图片转存（有API Key就启用）
-IMAGE_REHOST_ENABLED = bool(IMGBB_API_KEY)
+# 是否启用图片下载到本地（v3.0：下载1688主图到 output/images/）
+IMAGE_REHOST_ENABLED = True
 
 # ============================================================
 # 浏览器自动化配置

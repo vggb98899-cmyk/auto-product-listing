@@ -212,10 +212,10 @@ def _step_rehost_images(ctx: dict) -> None:
     如果 SMMS_TOKEN 未配置，跳过。
     如果上传失败，保留原始URL（不影响流程）。
     """
-    from config import IMGBB_API_KEY, IMAGE_REHOST_ENABLED
+    from config import IMAGE_REHOST_ENABLED
 
     if not IMAGE_REHOST_ENABLED:
-        logger.debug("图片转存未启用（未配置 IMGBB_API_KEY）")
+        logger.debug("图片下载未启用")
         return
 
     product = ctx.get("product")
@@ -234,18 +234,16 @@ def _step_rehost_images(ctx: dict) -> None:
         handle = _generate_handle_from_title(product.title)
         new_url = rehost_image(
             image_url=product.main_image_url,
-            api_key=IMGBB_API_KEY,
             handle=handle,
         )
 
         if new_url:
-            logger.info("图片转存成功: %s → %s", product.main_image_url[:40], new_url[:60])
-            product.main_image_url = new_url
+            logger.info("图片已更新: %s", new_url[:60])
         else:
-            logger.warning("图片转存失败，保留原始URL")
+            logger.info("图片已保存到本地 output/images/ 目录")
 
     except Exception as e:
-        logger.warning("图片转存异常: %s（保留原始URL）", e)
+        logger.warning("图片下载异常: %s", e)
 
 
 def _generate_handle_from_title(title: str) -> str:

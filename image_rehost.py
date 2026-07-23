@@ -24,13 +24,13 @@ from typing import Optional
 
 import requests
 
-from config import BASE_DIR
+from config import BASE_DIR, OUTPUT_DIR
 from utils import setup_logger
 
 logger = setup_logger(__name__)
 
 # imgbb 临时下载目录
-TEMP_IMAGE_DIR = BASE_DIR / "temp_images"
+LOCAL_IMAGE_DIR = OUTPUT_DIR / "images"
 
 # imgbb API 端点
 IMGBB_UPLOAD_URL = "https://imgbb/api/v2/upload"
@@ -91,7 +91,9 @@ def _download_image(url: str, handle: str = "") -> Optional[Path]:
     Returns:
         本地文件路径，下载失败返回 None。
     """
-    TEMP_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    # 在 output/images/{handle}/ 下创建子目录
+    save_dir = LOCAL_IMAGE_DIR / (handle or "unknown")
+    save_dir.mkdir(parents=True, exist_ok=True)
 
     try:
         logger.info("下载图片: %s", url[:60])
@@ -111,7 +113,7 @@ def _download_image(url: str, handle: str = "") -> Optional[Path]:
         md5_prefix = hashlib.md5(resp.content).hexdigest()[:8]
         safe_handle = handle.replace("/", "_").replace(":", "_") if handle else "img"
         filename = f"{safe_handle}_{md5_prefix}{ext}"
-        local_path = TEMP_IMAGE_DIR / filename
+        local_path = save_dir / filename
 
         with open(local_path, "wb") as f:
             f.write(resp.content)
