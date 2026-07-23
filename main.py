@@ -101,6 +101,13 @@ def main():
     except Exception as e:
         logger.error("[x] 流程失败: %s", e)
         sys.exit(1)
+    finally:
+        # 关闭浏览器连接
+        try:
+            from scraper import close_browser
+            close_browser()
+        except Exception:
+            pass
 
 
 # ============================================================

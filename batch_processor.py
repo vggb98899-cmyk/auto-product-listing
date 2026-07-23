@@ -116,6 +116,13 @@ def run_batch(urls: list[str]) -> dict:
             logger.info("等待 5 秒后处理下一个...")
             time.sleep(5)
 
+    # ── 关闭浏览器连接 ──
+    try:
+        from scraper import close_browser
+        close_browser()
+    except Exception:
+        pass
+
     # ── 发送汇总通知 ──
     _send_batch_summary(results)
 

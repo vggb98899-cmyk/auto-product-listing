@@ -88,9 +88,32 @@ class ProductInfo:
 # 浏览器管理（复用 project2 的 connect_over_cdp 模式）
 # ============================================================
 
+# ============================================================
+# 浏览器全局缓存（批量模式共用同一个连接）
+# ============================================================
+
+_pw_instance = None       # sync_playwright() 实例
+_browser_instance = None   # Browser 实例
+
+
+def close_browser() -> None:
+    """关闭全局浏览器连接（批量跑完时调用）。"""
+    global _pw_instance, _browser_instance
+    if _pw_instance:
+        try:
+            _pw_instance.stop()
+        except Exception:
+            pass
+    _pw_instance = None
+    _browser_instance = None
+    logger.info('浏览器连接已关闭')
+
+
 def init_browser() -> Page:
     """连接已有 Edge 浏览器（CDP 模式），返回可操作的 Page 对象。
-
+    
+    批量模式下会缓存浏览器实例，后续调用直接复用。
+    
     原理（很重要，请理解）：
     - CDP = Chrome DevTools Protocol，Chrome/Edge 浏览器都支持
     - 启动 Edge 时加 --remote-debugging-port=9222 参数，它就会开一个调试端口
@@ -105,14 +128,29 @@ def init_browser() -> Page:
 
     如果连接失败，最常见的原因是 Edge 没有以调试端口模式启动。
     """
+    global _pw_instance, _browser_instance
+    
+    # 如果已有缓存的浏览器实例且连接正常，直接复用
+    if _browser_instance:
+        try:
+            contexts = _browser_instance.contexts
+            if contexts:
+                page = contexts[0].new_page()
+                page.set_viewport_size({"width": 1920, "height": 1080})
+                logger.info("[OK] 复用已有浏览器连接")
+                return page
+        except Exception:
+            logger.warning("浏览器连接已断开，重新创建")
+            _browser_instance = None
+    
     logger.info("正在连接 Edge 浏览器（CDP 端口 %d）...", EDGE_PORT)
     try:
-        pw = sync_playwright().start()
-        browser = pw.chromium.connect_over_cdp(
+        _pw_instance = sync_playwright().start()
+        _browser_instance = _pw_instance.chromium.connect_over_cdp(
             f"http://127.0.0.1:{EDGE_PORT}"
         )
         # 优先使用已有浏览器上下文（这样可以复用登录 Cookie）
-        context = browser.contexts[0] if browser.contexts else browser.new_context()
+        context = _browser_instance.contexts[0] if _browser_instance.contexts else _browser_instance.new_context()
         page = context.new_page()
         page.set_viewport_size({"width": 1920, "height": 1080})
         logger.info("[OK] Edge 浏览器连接成功")
@@ -566,11 +604,8 @@ def scrape_1688_product(product_url: str) -> ProductInfo:
         logger.error("[x] 采集过程出错: %s", e)
         raise
     finally:
-        # 关闭页面，但不关闭 Edge 进程（Edge 是用户手动启动的）
-        try:
-            page.close()
-        except Exception:
-            pass
+        # 不关闭页面（留给批量模式复用），单条模式由调用方决定何时 close_browser
+        pass
 
 
 # ============================================================
