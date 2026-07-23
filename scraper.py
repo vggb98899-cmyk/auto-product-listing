@@ -147,8 +147,20 @@ def ensure_login(page: Page, product_url: str = "") -> None:
 
     # 直接打开商品详情页检测登录状态（跳过 www.1688.com 首页）
     # 如果已登录，会正常显示商品页；如果未登录，会自动跳转到登录页
+    # 先打开 1688 首页"预热"连接（部分网络环境下 detail.1688.com
+    # 需要先访问 www.1688.com 建立会话，否则会 ERR_CONNECTION_RESET）
+    try:
+        page.goto("https://www.1688.com", wait_until="domcontentloaded", timeout=15000)
+        page.wait_for_timeout(2000)
+    except Exception:
+        logger.warning("[!] 访问 www.1688.com 失败（非关键步骤，继续尝试商品页）")
+
+    # 再跳转到商品详情页（或默认首页）检测登录状态
     target_url = product_url or "https://www.1688.com"
-    page.goto(target_url, wait_until="domcontentloaded", timeout=PAGE_LOAD_TIMEOUT)
+    try:
+        page.goto(target_url, wait_until="domcontentloaded", timeout=PAGE_LOAD_TIMEOUT)
+    except Exception:
+        logger.warning("[!] 访问目标页面失败，尝试直接使用当前页面")
     page.wait_for_timeout(3000)
 
     # ── 判断是否在登录页 ──
