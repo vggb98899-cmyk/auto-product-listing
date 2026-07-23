@@ -69,6 +69,7 @@ class FeishuNotifier:
         spec_options: list[dict] | None = None,
         en_title: str = "",
         en_description: str = "",
+        scene_path: Optional[Path] = None,
     ) -> bool:
         """发送商品上新通知到飞书群。
 
@@ -125,7 +126,7 @@ class FeishuNotifier:
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"**📎 CSV 文件位置：**\n"
             f"`{csv_path}`\n"
-            f"\n"
+            f"{_scene_line(scene_path)}\n"
             f"**👉 操作指引：**\n"
             f"1. 打开 Shopify 后台 → 商品 → 导入\n"
             f"2. 选择上述 CSV 文件\n"
@@ -293,7 +294,15 @@ class FeishuNotifier:
 
         return False
 
-    def _build_card(self, title: str, content: str, color: str) -> dict:
+    @staticmethod
+    def _scene_line(scene_path: Optional[Path]) -> str:
+        """生成场景图信息行（用于飞书通知）。"""
+        if scene_path and scene_path.exists():
+            return f"\n**[scene] 场景图已生成：** `{scene_path}`（请手动上传至商品描述）\n"
+        return "\n"
+
+
+def _build_card(self, title: str, content: str, color: str) -> dict:
         """构建飞书 Interactive Card JSON。
 
         飞书卡片消息包含两部分：

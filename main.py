@@ -66,6 +66,9 @@ def run_pipeline(product_url: str, send_notification: bool = True) -> Path:
     # 图片下载到本地
     _step_rehost_images(ctx)
 
+    # AI场景图生成
+    _step_generate_scene(ctx)
+
     # CSV导出（失败直接抛异常）
     ok = _step_export_csv(ctx)
     if not ok:
@@ -176,7 +179,7 @@ def _step_ai_generate(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤2/6：AI生成营销内容")
+    logger.info("步骤2/7：AI生成营销内容")
     logger.info("─" * 40)
 
     product = ctx.get("product")
@@ -213,7 +216,7 @@ def _step_translate(ctx: dict) -> None:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤3/6：翻译成英文")
+    logger.info("步骤3/7：翻译成英文")
     logger.info("─" * 40)
 
     ai_content = ctx.get("ai_content")
@@ -262,7 +265,7 @@ def _step_rehost_images(ctx: dict) -> None:
 
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤4/6：下载图片到本地")
+    logger.info("步骤4/7：下载图片到本地")
     logger.info("─" * 40)
 
     try:
@@ -291,6 +294,77 @@ def _generate_handle_from_title(title: str) -> str:
     return handle[:30] if handle else "product"
 
 
+def _step_generate_scene(ctx: dict) -> None:
+    """步骤5/7：用 ComfyUI 生成 AI 场景图。
+
+    把下载到本地的商品主图输入 ComfyUI，生成北欧风卧室场景图。
+    如果 ComfyUI 未运行或生成失败，记录日志，不阻塞流程。
+    """
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤5/7：生成AI场景图")
+    logger.info("─" * 40)
+
+    product = ctx.get("product")
+    if not product:
+        logger.warning("跳过场景图：无商品数据")
+        return
+
+    # 找本地主图文件
+    from pathlib import Path
+    local_image = _find_local_image(product.title)
+    if not local_image:
+        logger.warning("跳过场景图：未找到本地主图文件")
+        return
+
+    try:
+        from scene_generator import generate_scene_image
+
+        handle = _generate_handle_from_title(product.title)
+        scene_path = generate_scene_image(
+            product_image_path=local_image,
+            handle=handle,
+        )
+
+        if scene_path:
+            logger.info("场景图已生成: %s", scene_path)
+            ctx["scene_path"] = scene_path
+        else:
+            logger.warning("场景图生成失败（ComfyUI 未运行或出错）")
+
+    except Exception as e:
+        logger.warning("场景图生成异常: %s", e)
+
+
+def _find_local_image(product_title: str) -> Optional[Path]:
+    """在 output/images/ 下查找已下载的商品主图。
+
+    Args:
+        product_title: 商品标题，用于匹配文件夹名。
+
+    Returns:
+        图片文件路径，未找到返回 None。
+    """
+    from pathlib import Path
+    img_dir = Path(__file__).resolve().parent / "output" / "images"
+    if not img_dir.exists():
+        return None
+
+    # 遍历子目录，找包含标题关键词的目录
+    for subdir in img_dir.iterdir():
+        if subdir.is_dir() and any(kw in subdir.name for kw in product_title[:10].split()):
+            for f in subdir.iterdir():
+                if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+                    return f
+    # 兜底：取第一个有图片的目录
+    for subdir in img_dir.iterdir():
+        if subdir.is_dir():
+            for f in subdir.iterdir():
+                if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+                    return f
+    return None
+
+
 def _step_export_csv(ctx: dict) -> bool:
     """步骤4：调用CSV导出层生成Shopify格式CSV。
 
@@ -298,7 +372,7 @@ def _step_export_csv(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤5/6：生成Shopify CSV")
+    logger.info("步骤6/7：生成Shopify CSV")
     logger.info("─" * 40)
 
     product = ctx.get("product")
@@ -340,7 +414,7 @@ def _step_notify(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤6/6：发送飞书通知")
+    logger.info("步骤7/7：发送飞书通知")
     logger.info("─" * 40)
 
     csv_path = ctx.get("csv_path")
@@ -356,6 +430,7 @@ def _step_notify(ctx: dict) -> bool:
 
         notifier = FeishuNotifier()
         en_content = ctx.get("en_content")
+        scene_path = ctx.get("scene_path")
         result = notifier.send_product_notification(
             csv_path=csv_path,
             ai_titles=ai_content.titles if ai_content else [],
@@ -364,6 +439,7 @@ def _step_notify(ctx: dict) -> bool:
             spec_options=product.spec_options if product else None,
             en_title=en_content.title if en_content else "",
             en_description=en_content.description if en_content else "",
+            scene_path=scene_path,
         )
 
         if result:
