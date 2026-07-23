@@ -298,6 +298,50 @@ def fetch_product_page(page: Page, product_url: str) -> str:
 
 
 # ============================================================
+# 真实图片提取（用Playwright访问渲染后的页面）
+# ============================================================
+
+
+def _extract_real_images(page) -> list[str]:
+    """从已渲染的页面中提取真实商品图片URL。
+
+    1688的真实商品图片是JS动态加载的，用 BeautifulSoup 解析HTML
+    只能拿到占位图。这个函数用 Playwright 在浏览器上下文中执行JS，
+    直接从渲染后的 DOM 中提取所有大于 100x100 的图片链接。
+
+    Returns:
+        图片URL列表，按图片尺寸从大到小排序。
+    """
+    try:
+        urls = page.evaluate("""
+            Array.from(document.querySelectorAll('img'))
+                .map(img => ({
+                    src: (img.getAttribute('data-src') || img.src || '').split('?')[0],
+                    w: img.naturalWidth || img.width || 0,
+                    h: img.naturalHeight || img.height || 0
+                }))
+                .filter(i => i.src && i.w >= 200 && i.h >= 200 && !i.src.includes('svg'))
+                .sort((a, b) => (b.w * b.h) - (a.w * a.h))
+                .map(i => i.src)
+                .slice(0, 5)
+        """)
+        if urls and isinstance(urls, list):
+            # 过滤掉重复的和无效的URL
+            valid = [u for u in urls if u and u.startswith('http')]
+            # 去重（保留顺序）
+            seen = set()
+            unique = []
+            for u in valid:
+                if u not in seen:
+                    seen.add(u)
+                    unique.append(u)
+            return unique
+    except Exception as e:
+        logger.warning("JS提取图片失败: %s", e)
+    return []
+
+
+# ============================================================
 # 信息提取函数
 # ============================================================
 
@@ -588,11 +632,17 @@ def scrape_1688_product(product_url: str) -> ProductInfo:
         # ── 第3步：采集页面HTML ──
         html = fetch_product_page(page, product_url)
 
+        # ── 第3.5步：从页面中提取真实商品图片（用JS获取，比HTML解析更准）──
+        real_images = _extract_real_images(page)
+        main_image = real_images[0] if real_images else extract_main_image(html)
+        if real_images:
+            logger.info("提取到 %d 张真实商品图片", len(real_images))
+
         # ── 第4步：提取信息 ──
         product = ProductInfo(
             title=extract_title(html),
             price=extract_price(html),
-            main_image_url=extract_main_image(html),
+            main_image_url=main_image,
             description_html=extract_description_html(html),
             spec_options=extract_spec_options(html),
         )
