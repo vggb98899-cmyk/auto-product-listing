@@ -176,7 +176,44 @@ def generate_marketing_content(
     except requests.exceptions.Timeout:
         logger.warning("DeepSeek API 超时（15秒无响应）")
     except requests.exceptions.ConnectionError:
-        logger.warning("DeepSeek API 连接失败（网络问题）")
+        # 有时首次 SSL 握手会失败（Windows + Python 3.14 间歇性 bug），重试一次
+        logger.warning("DeepSeek API 连接失败，5秒后重试...")
+        import time
+        time.sleep(5)
+        try:
+            resp = requests.post(
+                DEEPSEEK_API_URL,
+                headers={
+                    "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": DEEPSEEK_MODEL,
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "你是一个电商文案撰写专家，擅长将中文商品信息改写成营销文案。",
+                        },
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": 0.7,
+                    "max_tokens": 800,
+                },
+                timeout=15,
+            )
+            if resp.status_code == 200:
+                result = resp.json()
+                content = result["choices"][0]["message"]["content"].strip()
+                logger.info("[OK] DeepSeek API 重试成功（长度: %d 字符）", len(content))
+                ai_content = _parse_ai_response(content)
+                if ai_content.titles and ai_content.description:
+                    return ai_content
+                ai_content = _parse_ai_response_fallback(content)
+                if ai_content.titles:
+                    return ai_content
+            logger.warning("DeepSeek API 重试仍然失败: HTTP %d", resp.status_code)
+        except Exception as e2:
+            logger.warning("DeepSeek API 重试也失败了: %s", e2)
     except Exception as e:
         logger.warning("DeepSeek API 调用异常: %s", e)
 
