@@ -67,6 +67,8 @@ class FeishuNotifier:
         ai_description: str,
         product_title: str = "",
         spec_options: list[dict] | None = None,
+        en_title: str = "",
+        en_description: str = "",
     ) -> bool:
         """发送商品上新通知到飞书群。
 
@@ -93,6 +95,13 @@ class FeishuNotifier:
 
         desc_preview = ai_description[:200] if ai_description else "（无）"
 
+        # ── 构建英文预览 ──
+        en_preview = ""
+        if en_title:
+            en_preview = f"\n**🌐 英文标题：** {en_title}\n"
+            if en_description:
+                en_preview += f"**英文描述：** {en_description[:150]}...\n"
+
         # ── 构建变体预览 ──
         variant_preview = ""
         if spec_options and spec_options[0].get("values"):
@@ -111,6 +120,7 @@ class FeishuNotifier:
             f"\n"
             f"**AI 卖点描述：**\n"
             f"{desc_preview}\n"
+            f"{en_preview}\n"
             f"{variant_preview}\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"**📎 CSV 文件位置：**\n"
