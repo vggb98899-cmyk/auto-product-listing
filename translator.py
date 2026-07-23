@@ -78,6 +78,8 @@ IMPORTANT RULES:
    - Quality/after-sales assurance
 5. Keep product specs (dimensions, materials, certifications) accurate.
 6. If the original text mentions "批发" (wholesale), "起批量" (MOQ), "定制" (customization) — these are B2B terms, OMIT them. Focus on B2C retail appeal.
+7. Use internationally recognized e-commerce terms. For example: use "bedside table" instead of "nightstand" — higher search volume globally.
+8. "奶油风" (cream-style) is a DESIGN STYLE, not a color. The product comes in multiple colors. Translate as "cream-style" never "cream-colored".
 
 === Chinese Title ===
 {chinese_title}
