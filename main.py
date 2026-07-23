@@ -29,74 +29,78 @@ from utils import setup_logger
 logger = setup_logger(__name__)
 
 
-def main():
-    """主流程入口函数。
+def run_pipeline(product_url: str, send_notification: bool = True) -> Path:
+    """运行完整上新流水线：采集 → AI生成 → CSV导出 → 飞书通知。
 
-    这个函数就是整条流水线的"调度员"——它不干具体活，
-    但知道每一步的顺序，以及出错了怎么办。
+    这是 batch_processor.py 和 main.py 共同调用的核心函数。
+    跑完返回 CSV 文件路径，调用方自己处理异常。
+
+    Args:
+        product_url: 1688 商品详情页链接。
+        send_notification: 是否发送飞书通知（批量模式下由汇总通知代替）。
+
+    Returns:
+        生成的 CSV 文件路径。
+
+    Raises:
+        Exception: 采集或CSV导出失败时抛出，调用方负责捕获。
     """
+    ctx = {
+        "product_url": product_url,
+        "product": None,
+        "ai_content": None,
+        "csv_path": None,
+    }
+
+    # 采集（失败直接抛异常）
+    ok = _step_scrape(ctx)
+    if not ok:
+        raise Exception(f"采集失败: {product_url}")
+
+    # AI生成（失败用本地降级，不影响流程）
+    _step_ai_generate(ctx)
+
+    # CSV导出（失败直接抛异常）
+    ok = _step_export_csv(ctx)
+    if not ok:
+        raise Exception(f"CSV导出失败: {product_url}")
+
+    # 飞书通知（可选，批量模式下关掉，由汇总通知代替）
+    if send_notification:
+        _step_notify(ctx)
+
+    return ctx["csv_path"]
+
+
+def main():
+    """单条模式入口：用户输入一个链接，跑完整流水线。"""
     print("=" * 55)
-    print("  全自动AI商品上新系统 v1.0")
+    print("  全自动AI商品上新系统 v2.0")
     print("  1688链接 → CSV文件 → 飞书通知")
     print("=" * 55)
 
-    # ── 第0步：检查配置 ──
-    # 在开始干活之前，先检查环境是否就绪
-    # 这样用户不用等到跑一半才发现Key没配
     config_errors = validate_config()
     if config_errors:
         logger.warning("配置检查发现以下问题：")
         for err in config_errors:
             logger.warning("  [!] %s", err)
-        print("\n[!] 以上功能将不可用，程序仍将继续运行。")
-        print("   请编辑 .env 文件配置缺失项。\n")
+        print("\n[!] 以上功能将不可用，程序仍将继续运行。\n")
 
-    # ── 第1步：获取输入 ──
     product_url = _get_product_url()
     if not product_url:
         logger.error("未输入商品链接，程序退出")
         sys.exit(1)
 
-    logger.info("=" * 55)
-    logger.info("开始处理商品上新流程")
-    logger.info("商品链接: %s", product_url)
-    logger.info("=" * 55)
-
-    # ── 用于在步骤之间传递数据的上下文 ──
-    # 每个步骤的结果存到这里，下一个步骤从这取
-    ctx = {
-        "product_url": product_url,
-        "product": None,       # 采集结果（ProductInfo）
-        "ai_content": None,    # AI生成结果（AIGeneratedContent）
-        "csv_path": None,      # CSV文件路径
-    }
-
-    # ── 第2步：采集 ──
-    success = _step_scrape(ctx)
-    if not success:
-        # 采集失败是最严重的——没有数据后面都做不了
-        logger.error("[x] 采集失败，流程终止")
+    try:
+        csv_path = run_pipeline(product_url, send_notification=True)
+        print("\n" + "=" * 55)
+        print("  [OK] 商品上新流程完成！")
+        print(f"  [CSV] 文件: {csv_path}")
+        print("  [INFO] 请前往飞书查看通知消息")
+        print("=" * 55)
+    except Exception as e:
+        logger.error("[x] 流程失败: %s", e)
         sys.exit(1)
-
-    # ── 第3步：AI生成 ──
-    _step_ai_generate(ctx)
-    # AI生成失败不影响流程（有本地降级方案）
-
-    # ── 第4步：CSV导出 ──
-    success = _step_export_csv(ctx)
-    if not success:
-        logger.error("[x] CSV导出失败，流程终止")
-        sys.exit(1)
-
-    # ── 第5步：飞书通知 ──
-    _step_notify(ctx)
-
-    # ── 完成 ──
-    print("\n" + "=" * 55)
-    print("  [OK] 商品上新流程完成！")
-    print(f"  [CSV] 文件: {ctx['csv_path']}")
-    print("  [INFO] 请前往飞书查看通知消息")
-    print("=" * 55)
 
 
 # ============================================================

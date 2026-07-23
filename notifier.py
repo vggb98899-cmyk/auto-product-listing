@@ -30,7 +30,7 @@ from pathlib import Path
 
 import requests
 
-from config import FEISHU_WEBHOOK_URL
+from config import FEISHU_WEBHOOK_URL, OUTPUT_DIR
 from utils import setup_logger
 
 logger = setup_logger(__name__)
@@ -161,6 +161,62 @@ class FeishuNotifier:
             title=f"[x] 上新失败 {stage_tag}",
             color="red",
         )
+
+    def send_batch_summary(self, results: dict) -> bool:
+        """发送批量处理汇总通知。
+
+        Args:
+            results: batch_processor.run_batch() 的返回结果。
+                    格式：{"success": [...], "failed": [...]}
+        """
+        success_list = results.get("success", [])
+        failed_list = results.get("failed", [])
+
+        total = len(success_list) + len(failed_list)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        # ── 成功列表 ──
+        success_lines = []
+        for s in success_list:
+            title_preview = s.get("title", "")[:30] if s.get("title") else "（无标题）"
+            csv_name = Path(s["csv"]).name if s.get("csv") else ""
+            success_lines.append(f"  [OK] {title_preview} → {csv_name}")
+
+        # ── 失败列表 ──
+        failed_lines = []
+        for f in failed_list:
+            url_short = f.get("url", "")[:40]
+            err_short = str(f.get("error", ""))[:60]
+            failed_lines.append(f"  [x] {url_short}")
+            failed_lines.append(f"      原因: {err_short}")
+
+        # ── 构建消息 ──
+        parts = [
+            f"**【全自动AI商品上新系统】批量处理完成**\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"共处理 {total} 个链接\n"
+            f"  [OK] 成功: {len(success_list)}\n"
+            f"  [x] 失败: {len(failed_list)}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━",
+        ]
+
+        if success_lines:
+            parts.append("**成功列表：**\n" + "\n".join(success_lines))
+
+        if failed_lines:
+            parts.append("**失败列表：**\n" + "\n".join(failed_lines))
+
+        parts.append(
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"📎 CSV 文件目录: `{OUTPUT_DIR}`\n"
+            f"⏰ {now}"
+        )
+
+        content = "\n\n".join(parts)
+        color = "red" if failed_list else "green"
+        title = f"批量处理完成 ({len(success_list)}/{total})"
+
+        return self._send_card(content_markdown=content, title=title, color=color)
 
     # ============================================================
     # 发送（复用 project2 的核心逻辑）
