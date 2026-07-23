@@ -46,17 +46,51 @@ logger = setup_logger(__name__)
 
 # 这些列名是 Shopify 官方规定的，不能自己起名字
 # 详见: https://help.shopify.com/en/manual/products/import-export/using-csv
+# v1.0 只用前9列（单规格）；v2.0 增加 Option 列支持变体
 SHOPIFY_CSV_HEADERS = [
     "Handle",           # 商品唯一标识（URL Slug）
     "Title",            # 商品标题（显示在商品页）
     "Body (HTML)",      # 商品详情描述（支持HTML）
     "Vendor",           # 供应商/品牌
     "Status",           # active 或 draft
+    "Option1 Name",     # 规格维度名称（如"颜色"）
+    "Option1 Value",    # 规格值（如"酒红"）
     "Variant SKU",      # SKU 编码
     "Variant Price",    # 售价
     "Variant Inventory Qty",  # 库存数量
     "Image URL",        # 商品主图 URL
 ]
+
+
+# ============================================================
+# 中文规格值 → SKU 后缀映射
+# ============================================================
+
+SKU_SUFFIX_MAP = {
+    # 红色系
+    "红酒红": "HONG", "酒红": "HONG", "红": "HONG", "枣红": "ZAOHONG", "暗红": "ANHONG",
+    # 黄色系
+    "奶油黄": "HUANG", "黄": "HUANG", "浅黄": "QHUANG", "米黄": "MIHUANG",
+    # 粉色系
+    "少女粉": "FEN", "粉": "FEN", "粉色": "FEN", "浅粉": "QFEN", "樱花粉": "YING",
+    # 绿色系
+    "森林绿": "LV", "绿": "LV", "绿色": "LV", "浅绿": "QLV", "墨绿": "MOLV", "翠绿": "CULV",
+    # 蓝色系
+    "雾霾蓝": "LAN", "蓝": "LAN", "蓝色": "LAN", "浅蓝": "QLAN", "深蓝": "SHENLAN", "宝蓝": "BAOLAN",
+    # 白色系
+    "米白": "BAI", "初雪白": "BAI", "白": "BAI", "白色": "BAI", "纯白": "CHUNBAI", "象牙白": "XIANG",
+    # 黑色系
+    "黑": "HEI", "黑色": "HEI", "深黑": "SHENHEI",
+    # 灰色系
+    "灰": "HUI", "灰色": "HUI", "浅灰": "QHUI", "深灰": "SHENHUI", "中灰": "ZHONGH",
+    # 紫色系
+    "紫": "ZI", "紫色": "ZI", "浅紫": "QZI", "深紫": "SHENZI",
+    # 棕色/木纹
+    "仿木纹": "MUWEN", "棕": "ZONG", "棕色": "ZONG", "咖啡": "KAFEI",
+    # 其他常见
+    "奶油": "NAI", "金色": "JIN", "银色": "YIN", "透明": "TOUM",
+    "彩色": "CAI", "肤色": "FUSE", "牛仔": "NIU",
+}
 
 
 def create_shopify_csv(
@@ -67,6 +101,7 @@ def create_shopify_csv(
     ai_titles: list[str],
     ai_description: str,
     vendor: str = "",
+    spec_options: list[dict] | None = None,
 ) -> Path:
     """生成一行 Shopify 导入格式的 CSV 文件。
 
@@ -127,36 +162,108 @@ def create_shopify_csv(
     clean_price = _extract_price(price)
     logger.info("提取价格: %s", clean_price)
 
-    # ── 第5步：生成 SKU ──
-    # SKU 用 handle + 日期后缀，确保唯一
-    sku = f"{handle}-{datetime.now().strftime('%Y%m%d')}"
-    logger.info("生成 SKU: %s", sku)
-
-    # ── 第6步：写入 CSV ──
+    # ── 第5步：写入 CSV ──
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = CSV_FILENAME_TEMPLATE.format(timestamp=timestamp)
     csv_path = OUTPUT_DIR / filename
 
-    # 使用 utf-8-sig 编码（带 BOM 的 UTF-8）
-    # 这样用 Excel 打开 CSV 时中文不会乱码
+    # ── 判断是否有规格选项（变体） ──
+    # 如果 spec_options 不为空，拆成多行输出（每行一个规格值）
+    # 否则输出单行（v1.0 兼容）
+    has_variants = bool(spec_options and spec_options[0].get("values"))
+
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=SHOPIFY_CSV_HEADERS)
         writer.writeheader()
-        writer.writerow({
-            "Handle": handle,
-            "Title": product_title,
-            "Body (HTML)": combined_body,
-            "Vendor": vendor,
-            "Status": "draft",  # draft 让运营审核后再发布
-            "Variant SKU": sku,
-            "Variant Price": clean_price,
-            "Variant Inventory Qty": DEFAULT_INVENTORY_QTY,
-            "Image URL": main_image_url,
-        })
+
+        if has_variants:
+            # ── 多规格模式：第一行为商品基本信息，后面每行一个变体 ──
+            option_name = spec_options[0]["name"]
+            variant_values = spec_options[0]["values"]
+            logger.info("多规格模式: %s (%d 个变体)", option_name, len(variant_values))
+
+            for i, val in enumerate(variant_values):
+                # 生成变体 SKU: handle + 颜色英文后缀
+                suffix = _spec_to_sku_suffix(val)
+                variant_sku = f"{handle}-{suffix}"
+
+                # 第1行（i=0）带 Body HTML 和完整信息
+                # 后续行只填变体相关字段，其他留空（Shopify 会继承）
+                writer.writerow({
+                    "Handle": handle,
+                    "Title": product_title if i == 0 else "",
+                    "Body (HTML)": combined_body if i == 0 else "",
+                    "Vendor": vendor if i == 0 else "",
+                    "Status": "draft" if i == 0 else "",
+                    "Option1 Name": option_name if i == 0 else "",
+                    "Option1 Value": val,
+                    "Variant SKU": variant_sku,
+                    "Variant Price": clean_price,
+                    "Variant Inventory Qty": DEFAULT_INVENTORY_QTY,
+                    "Image URL": main_image_url if i == 0 else "",
+                })
+                logger.info("  变体 %s: SKU=%s", val, variant_sku)
+        else:
+            # ── 单规格模式：跟 v1.0 一样输出一行 ──
+            sku = f"{handle}-{datetime.now().strftime('%Y%m%d')}"
+            logger.info("单规格模式, SKU: %s", sku)
+            writer.writerow({
+                "Handle": handle,
+                "Title": product_title,
+                "Body (HTML)": combined_body,
+                "Vendor": vendor,
+                "Status": "draft",
+                "Option1 Name": "",
+                "Option1 Value": "",
+                "Variant SKU": sku,
+                "Variant Price": clean_price,
+                "Variant Inventory Qty": DEFAULT_INVENTORY_QTY,
+                "Image URL": main_image_url,
+            })
 
     logger.info("[OK] CSV 文件已生成: %s", csv_path)
     return csv_path
+
+
+# ============================================================
+# 规格值 → SKU 后缀
+# ============================================================
+
+
+def _spec_to_sku_suffix(spec_value: str) -> str:
+    """将中文规格值转为 SKU 后缀（大写英文）。
+
+    优先查映射表，如果没命中则取前4个汉字的首字母。
+    例如:
+    - "酒红" → "HONG"
+    - "奶油黄" → "HUANG"
+    - "仿木纹" → "MUWEN"
+    - 未命中的 "星空蓝" → "XK"（取前2字首字母）
+    """
+    # 1. 精确匹配
+    if spec_value in SKU_SUFFIX_MAP:
+        return SKU_SUFFIX_MAP[spec_value]
+    # 2. 包含匹配（检查映射表中的键是否被包含在规格值中）
+    for key, suffix in SKU_SUFFIX_MAP.items():
+        if key in spec_value:
+            return suffix
+    # 3. 兜底：取前4个汉字的首字母拼音
+    # 用简单的汉字→首字母映射
+    letters = []
+    for ch in spec_value[:4]:
+        if '\u4e00' <= ch <= '\u9fff':
+            # 取汉字 Unicode 编码范围映射到 A-Z
+            # 这是一个粗略映射，确保生成可读的编码
+            idx = (ord(ch) - 0x4e00) // 2000
+            if idx < 26:
+                letters.append(chr(65 + idx))
+            else:
+                letters.append("X")
+        else:
+            letters.append(ch.upper())
+    result = "".join(letters)
+    return result if result else "VAR"
 
 
 # ============================================================

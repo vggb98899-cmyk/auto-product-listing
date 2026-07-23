@@ -216,6 +216,7 @@ def _step_export_csv(ctx: dict) -> bool:
             ai_titles=ai_content.titles if ai_content else [product.title],
             ai_description=ai_content.description if ai_content else "",
             vendor="",
+            spec_options=product.spec_options,
         )
         ctx["csv_path"] = csv_path
 
@@ -254,6 +255,7 @@ def _step_notify(ctx: dict) -> bool:
             ai_titles=ai_content.titles if ai_content else [],
             ai_description=ai_content.description if ai_content else "",
             product_title=product.title if product else "",
+            spec_options=product.spec_options if product else None,
         )
 
         if result:

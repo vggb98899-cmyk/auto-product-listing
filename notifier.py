@@ -66,6 +66,7 @@ class FeishuNotifier:
         ai_titles: list[str],
         ai_description: str,
         product_title: str = "",
+        spec_options: list[dict] | None = None,
     ) -> bool:
         """发送商品上新通知到飞书群。
 
@@ -92,6 +93,14 @@ class FeishuNotifier:
 
         desc_preview = ai_description[:200] if ai_description else "（无）"
 
+        # ── 构建变体预览 ──
+        variant_preview = ""
+        if spec_options and spec_options[0].get("values"):
+            vals = spec_options[0]["values"]
+            name = spec_options[0]["name"]
+            vals_str = "、".join(vals)
+            variant_preview = f"\n**🔘 {name}（共{len(vals)}色）：** {vals_str}\n"
+
         content = (
             f"**【全自动AI商品上新系统】商品上新通知**\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -102,7 +111,7 @@ class FeishuNotifier:
             f"\n"
             f"**AI 卖点描述：**\n"
             f"{desc_preview}\n"
-            f"\n"
+            f"{variant_preview}\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"**📎 CSV 文件位置：**\n"
             f"`{csv_path}`\n"
