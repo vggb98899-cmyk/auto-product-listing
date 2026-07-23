@@ -60,6 +60,10 @@ def run_pipeline(product_url: str, send_notification: bool = True) -> Path:
     # AI生成（失败用本地降级，不影响流程）
     _step_ai_generate(ctx)
 
+    # 图片转存（v3.0：下载1688图片 → 上传sm.ms → 替换URL）
+    # 只有配置了 SMMS_TOKEN 才会执行
+    _step_rehost_images(ctx)
+
     # CSV导出（失败直接抛异常）
     ok = _step_export_csv(ctx)
     if not ok:
@@ -142,7 +146,7 @@ def _step_scrape(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤1/4：采集1688商品信息")
+    logger.info("步骤1/5：采集1688商品信息")
     logger.info("─" * 40)
 
     try:
@@ -170,7 +174,7 @@ def _step_ai_generate(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤2/4：AI生成营销内容")
+    logger.info("步骤2/5：AI生成营销内容")
     logger.info("─" * 40)
 
     product = ctx.get("product")
@@ -199,6 +203,59 @@ def _step_ai_generate(ctx: dict) -> bool:
         return False
 
 
+def _step_rehost_images(ctx: dict) -> None:
+    """步骤3.5：图片转存（1688 → sm.ms 图床）。
+
+    把采集到的商品主图从1688下载，上传到 sm.ms 图床，
+    替换 ctx 中的图片URL，这样CSV导入Shopify时图片不会裂。
+
+    如果 SMMS_TOKEN 未配置，跳过。
+    如果上传失败，保留原始URL（不影响流程）。
+    """
+    from config import SMMS_TOKEN, IMAGE_REHOST_ENABLED
+
+    if not IMAGE_REHOST_ENABLED:
+        logger.debug("图片转存未启用（未配置 SMMS_TOKEN）")
+        return
+
+    product = ctx.get("product")
+    if not product or not product.main_image_url:
+        logger.debug("跳过图片转存：无商品或图片URL为空")
+        return
+
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤3/5：图片转存（sm.ms 图床）")
+    logger.info("─" * 40)
+
+    try:
+        from image_rehost import rehost_image
+
+        handle = _generate_handle_from_title(product.title)
+        new_url = rehost_image(
+            image_url=product.main_image_url,
+            smms_token=SMMS_TOKEN,
+            handle=handle,
+        )
+
+        if new_url:
+            logger.info("图片转存成功: %s → %s", product.main_image_url[:40], new_url[:60])
+            product.main_image_url = new_url
+        else:
+            logger.warning("图片转存失败，保留原始URL")
+
+    except Exception as e:
+        logger.warning("图片转存异常: %s（保留原始URL）", e)
+
+
+def _generate_handle_from_title(title: str) -> str:
+    """从标题生成简短的 Handle（用于图片文件名）。"""
+    import re
+    handle = re.sub(r"[^a-zA-Z0-9\u4e00-\u9fff]", "-", title)
+    handle = re.sub(r"-+", "-", handle).strip("-")
+    return handle[:30] if handle else "product"
+
+
 def _step_export_csv(ctx: dict) -> bool:
     """步骤4：调用CSV导出层生成Shopify格式CSV。
 
@@ -206,7 +263,7 @@ def _step_export_csv(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤3/4：生成Shopify CSV")
+    logger.info("步骤4/5：生成Shopify CSV")
     logger.info("─" * 40)
 
     product = ctx.get("product")
@@ -246,7 +303,7 @@ def _step_notify(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤4/4：发送飞书通知")
+    logger.info("步骤5/5：发送飞书通知")
     logger.info("─" * 40)
 
     csv_path = ctx.get("csv_path")

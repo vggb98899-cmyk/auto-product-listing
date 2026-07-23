@@ -14,6 +14,9 @@ __pycache__/
 # 输出目录（CSV 文件）
 output/
 
+# 图片转存临时目录
+temp_images/
+
 # 日志文件
 logs/
 *.log
