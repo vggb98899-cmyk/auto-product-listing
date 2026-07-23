@@ -351,6 +351,21 @@ def _build_body_html(original_html: str, ai_description: str) -> str:
     return "\n".join(parts)
 
 
+def _build_en_body(en_description: str) -> str:
+    """将英文描述包装成 HTML 段落。
+
+    Args:
+        en_description: 英文纯文本描述。
+
+    Returns:
+        HTML 格式的描述字符串，空输入返回空字符串。
+    """
+    if not en_description:
+        return ""
+    paragraphs = en_description.replace("\n", "</p><p>")
+    return f'<div class="en-description"><p>{paragraphs}</p></div>'
+
+
 def _extract_price(price_str: str) -> str:
     """从价格字符串中提取可用于 CSV 的数字。
 
