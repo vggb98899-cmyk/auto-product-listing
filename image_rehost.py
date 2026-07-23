@@ -1,21 +1,22 @@
 """
 全自动AI商品上新系统 — 图片转存模块（v3.0）
 ==============================================
-核心功能：将1688商品图片下载后上传到免费图床（sm.ms），
+核心功能：将1688商品图片下载后上传到免费图床（imgbb），
 替换CSV中的图片URL，解决Shopify导入时图片裂开的问题。
 
 流程：
-  1688图片URL → 下载到本地 → 上传sm.ms → 获取公开URL → 替换CSV中的URL
+  1688图片URL → 下载到本地 → 上传imgbb → 获取公开URL → 替换CSV中的URL
 
 依赖配置：
-  SMMS_TOKEN=你的sm.ms secret token  （配置在 .env 中）
+  IMGBB_TOKEN=你的imgbb secret token  （配置在 .env 中）
 
-sm.ms 免费限制：
+imgbb 免费限制：
   - 每天100次上传（v3.0 一次跑9个商品×几张图够用）
   - 总存储1GB
   - 图片永久有效（只要每年有一次访问）
 """
 
+import base64
 import hashlib
 import time
 from pathlib import Path
@@ -28,28 +29,28 @@ from utils import setup_logger
 
 logger = setup_logger(__name__)
 
-# sm.ms 临时下载目录
+# imgbb 临时下载目录
 TEMP_IMAGE_DIR = BASE_DIR / "temp_images"
 
-# sm.ms API 端点
-SMMS_UPLOAD_URL = "https://sm.ms/api/v2/upload"
+# imgbb API 端点
+IMGBB_UPLOAD_URL = "https://imgbb/api/v2/upload"
 
 
 def rehost_image(
     image_url: str,
-    smms_token: str,
+    imgbb_token: str,
     handle: str = "",
 ) -> Optional[str]:
-    """将图片从原始URL转存到 sm.ms 图床。
+    """将图片从原始URL转存到 imgbb 图床。
 
     完整流程：
     1. 从原始URL下载图片到本地临时目录
-    2. 上传到 sm.ms
-    3. 返回 sm.ms 上的公开访问URL
+    2. 上传到 imgbb
+    3. 返回 imgbb 上的公开访问URL
 
     Args:
         image_url: 原始图片URL（如1688的图片链接）。
-        smms_token: sm.ms 的 Secret Token（从 .env 读取）。
+        imgbb_token: imgbb 的 Secret Token（从 .env 读取）。
         handle: 商品 Handle（用于本地临时文件命名）。
 
     Returns:
@@ -59,8 +60,8 @@ def rehost_image(
         logger.warning("图片URL为空，跳过转存")
         return None
 
-    if not smms_token:
-        logger.warning("SMMS_TOKEN 未配置，跳过图片转存")
+    if not imgbb_token:
+        logger.warning("IMGBB_TOKEN 未配置，跳过图片转存")
         return None
 
     # ── 第1步：下载图片 ──
@@ -68,8 +69,8 @@ def rehost_image(
     if not local_path:
         return None
 
-    # ── 第2步：上传到 sm.ms ──
-    new_url = _upload_to_smms(local_path, smms_token)
+    # ── 第2步：上传到 imgbb ──
+    new_url = _upload_to_imgbb(local_path, imgbb_token)
 
     # ── 第3步：清理临时文件 ──
     try:
@@ -126,30 +127,30 @@ def _download_image(url: str, handle: str = "") -> Optional[Path]:
         return None
 
 
-def _upload_to_smms(image_path: Path, token: str) -> Optional[str]:
-    """上传本地图片到 sm.ms 图床。
+def _upload_to_imgbb(image_path: Path, token: str) -> Optional[str]:
+    """上传本地图片到 imgbb 图床。
 
-    sm.ms API v2 要求：
-    - POST 到 https://sm.ms/api/v2/upload
+    imgbb API v2 要求：
+    - POST 到 https://imgbb/api/v2/upload
     - Header: Authorization: {token}
     - Body: multipart/form-data 带上图片文件
 
     Args:
         image_path: 本地图片路径。
-        token: sm.ms Secret Token。
+        token: imgbb Secret Token。
 
     Returns:
         上传后的公开图片URL，失败返回 None。
     """
     try:
-        # sm.ms 对上传频率有限制，加0.5秒延迟
+        # imgbb 对上传频率有限制，加0.5秒延迟
         time.sleep(0.5)
 
-        logger.info("上传到 sm.ms: %s", image_path.name)
+        logger.info("上传到 imgbb: %s", image_path.name)
 
         with open(image_path, "rb") as f:
             resp = requests.post(
-                SMMS_UPLOAD_URL,
+                IMGBB_UPLOAD_URL,
                 headers={"Authorization": token},
                 files={"smfile": (image_path.name, f, "image/png")},
                 timeout=30,
@@ -173,9 +174,9 @@ def _upload_to_smms(image_path: Path, token: str) -> Optional[str]:
             logger.warning("上传失败: %s", result.get("message", "未知错误"))
 
     except requests.exceptions.Timeout:
-        logger.warning("sm.ms 上传超时")
+        logger.warning("imgbb 上传超时")
     except Exception as e:
-        logger.warning("sm.ms 上传异常: %s", e)
+        logger.warning("imgbb 上传异常: %s", e)
 
     return None
 

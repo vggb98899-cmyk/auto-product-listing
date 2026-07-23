@@ -38,11 +38,11 @@ FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "")
 # 图片转存配置（v3.0）
 # ============================================================
 
-# sm.ms 图床 Secret Token（从 https://sm.ms 注册获取）
-SMMS_TOKEN = os.getenv("SMMS_TOKEN", "")
+# imgbb 图床 API Key（从 https://imgbb.com 注册后获取，免费）
+IMGBB_API_KEY = os.getenv("IMGBB_API_KEY", "")
 
-# 是否启用图片转存（有token就启用）
-IMAGE_REHOST_ENABLED = bool(SMMS_TOKEN)
+# 是否启用图片转存（有API Key就启用）
+IMAGE_REHOST_ENABLED = bool(IMGBB_API_KEY)
 
 # ============================================================
 # 浏览器自动化配置
