@@ -155,7 +155,7 @@ def create_shopify_csv(
             "Image URL": main_image_url,
         })
 
-    logger.info("✅ CSV 文件已生成: %s", csv_path)
+    logger.info("[OK] CSV 文件已生成: %s", csv_path)
     return csv_path
 
 
@@ -314,7 +314,7 @@ if __name__ == "__main__":
         vendor="1688供货商",
     )
 
-    print(f"\n✅ CSV 已生成: {csv_path}")
+    print(f"\n[OK] CSV 已生成: {csv_path}")
 
     # 预览 CSV 内容
     with open(csv_path, "r", encoding="utf-8-sig") as f:

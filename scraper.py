@@ -115,10 +115,10 @@ def init_browser() -> Page:
         context = browser.contexts[0] if browser.contexts else browser.new_context()
         page = context.new_page()
         page.set_viewport_size({"width": 1920, "height": 1080})
-        logger.info("✅ Edge 浏览器连接成功")
+        logger.info("[OK] Edge 浏览器连接成功")
         return page
     except Exception as e:
-        logger.error("❌ Edge 浏览器连接失败: %s", e)
+        logger.error("[x] Edge 浏览器连接失败: %s", e)
         raise
 
 
@@ -170,7 +170,7 @@ def ensure_login(page: Page, product_url: str = "") -> None:
 
     # ── 如果需要登录，等待用户手动操作 ──
     if need_login:
-        logger.warning("⚠️ Cookie 已过期，请在打开的 Edge 中手动登录...")
+        logger.warning("[!] Cookie 已过期，请在打开的 Edge 中手动登录...")
         logger.info("等待 60 秒（请在浏览器中完成登录）...")
         try:
             # wait_for_url 的回调函数：URL不包含登录关键词就算成功
@@ -179,11 +179,11 @@ def ensure_login(page: Page, product_url: str = "") -> None:
                 timeout=60000,
             )
             page.wait_for_timeout(2000)
-            logger.info("✅ 登录成功")
+            logger.info("[OK] 登录成功")
         except Exception:
             raise Exception("登录超时（60秒内未完成登录）")
     else:
-        logger.info("✅ 已登录，无需重新登录")
+        logger.info("[OK] 已登录，无需重新登录")
 
 
 def _is_visible(element) -> bool:
@@ -547,11 +547,11 @@ def scrape_1688_product(product_url: str) -> ProductInfo:
             spec_options=extract_spec_options(html),
         )
 
-        logger.info("✅ 采集完成: %s", product)
+        logger.info("[OK] 采集完成: %s", product)
         return product
 
     except Exception as e:
-        logger.error("❌ 采集过程出错: %s", e)
+        logger.error("[x] 采集过程出错: %s", e)
         raise
     finally:
         # 关闭页面，但不关闭 Edge 进程（Edge 是用户手动启动的）

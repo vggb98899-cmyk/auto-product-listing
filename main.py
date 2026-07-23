@@ -47,8 +47,8 @@ def main():
     if config_errors:
         logger.warning("配置检查发现以下问题：")
         for err in config_errors:
-            logger.warning("  ⚠️  %s", err)
-        print("\n⚠️  以上功能将不可用，程序仍将继续运行。")
+            logger.warning("  [!] %s", err)
+        print("\n[!] 以上功能将不可用，程序仍将继续运行。")
         print("   请编辑 .env 文件配置缺失项。\n")
 
     # ── 第1步：获取输入 ──
@@ -75,7 +75,7 @@ def main():
     success = _step_scrape(ctx)
     if not success:
         # 采集失败是最严重的——没有数据后面都做不了
-        logger.error("❌ 采集失败，流程终止")
+        logger.error("[x] 采集失败，流程终止")
         sys.exit(1)
 
     # ── 第3步：AI生成 ──
@@ -85,7 +85,7 @@ def main():
     # ── 第4步：CSV导出 ──
     success = _step_export_csv(ctx)
     if not success:
-        logger.error("❌ CSV导出失败，流程终止")
+        logger.error("[x] CSV导出失败，流程终止")
         sys.exit(1)
 
     # ── 第5步：飞书通知 ──
@@ -93,9 +93,9 @@ def main():
 
     # ── 完成 ──
     print("\n" + "=" * 55)
-    print("  ✅ 商品上新流程完成！")
-    print(f"  📄 CSV 文件: {ctx['csv_path']}")
-    print("  📋 请前往飞书查看通知消息")
+    print("  [OK] 商品上新流程完成！")
+    print(f"  [CSV] 文件: {ctx['csv_path']}")
+    print("  [INFO] 请前往飞书查看通知消息")
     print("=" * 55)
 
 
@@ -115,10 +115,10 @@ def _get_product_url() -> str:
     """
     if len(sys.argv) > 1:
         url = sys.argv[1].strip()
-        print(f"📌 从命令行参数获取链接: {url}")
+        print(f"[URL] 从命令行参数获取链接: {url}")
         return url
 
-    print("\n📌 请输入1688商品详情页链接：")
+    print("\n[URL] 请输入1688商品详情页链接：")
     url = input("  > ").strip()
     return url
 
@@ -140,14 +140,14 @@ def _step_scrape(ctx: dict) -> bool:
         product = scrape_1688_product(ctx["product_url"])
         ctx["product"] = product
 
-        logger.info("✅ 采集完成:")
+        logger.info("[OK] 采集完成:")
         logger.info("   标题: %s", product.title[:40])
         logger.info("   价格: %s", product.price[:30] if product.price else "无")
         logger.info("   规格: %d 组", len(product.spec_options))
         return True
 
     except Exception as e:
-        logger.error("❌ 采集步骤失败: %s", e)
+        logger.error("[x] 采集步骤失败: %s", e)
         return False
 
 
@@ -177,14 +177,14 @@ def _step_ai_generate(ctx: dict) -> bool:
         )
         ctx["ai_content"] = ai_content
 
-        logger.info("✅ AI生成完成:")
+        logger.info("[OK] AI生成完成:")
         for i, title in enumerate(ai_content.titles, 1):
             logger.info("   标题%d: %s", i, title)
         logger.info("   描述长度: %d 字", len(ai_content.description))
         return True
 
     except Exception as e:
-        logger.error("❌ AI生成步骤异常: %s", e)
+        logger.error("[x] AI生成步骤异常: %s", e)
         return False
 
 
@@ -219,11 +219,11 @@ def _step_export_csv(ctx: dict) -> bool:
         )
         ctx["csv_path"] = csv_path
 
-        logger.info("✅ CSV导出完成: %s", csv_path)
+        logger.info("[OK] CSV导出完成: %s", csv_path)
         return True
 
     except Exception as e:
-        logger.error("❌ CSV导出步骤失败: %s", e)
+        logger.error("[x] CSV导出步骤失败: %s", e)
         return False
 
 
@@ -257,13 +257,13 @@ def _step_notify(ctx: dict) -> bool:
         )
 
         if result:
-            logger.info("✅ 飞书通知发送成功")
+            logger.info("[OK] 飞书通知发送成功")
         else:
-            logger.warning("⚠️  飞书通知未发送（Webhook 未配置）")
+            logger.warning("[!] 飞书通知未发送（Webhook 未配置）")
         return result
 
     except Exception as e:
-        logger.error("❌ 飞书通知步骤异常: %s", e)
+        logger.error("[x] 飞书通知步骤异常: %s", e)
         return False
 
 

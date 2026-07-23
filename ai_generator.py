@@ -153,7 +153,7 @@ def generate_marketing_content(
         if resp.status_code == 200:
             result = resp.json()
             content = result["choices"][0]["message"]["content"].strip()
-            logger.info("✅ DeepSeek API 返回成功（长度: %d 字符）", len(content))
+            logger.info("[OK] DeepSeek API 返回成功（长度: %d 字符）", len(content))
 
             # ── 解析AI返回的内容 ──
             ai_content = _parse_ai_response(content)

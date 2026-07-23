@@ -54,7 +54,7 @@ class FeishuNotifier:
         self._webhook_url = FEISHU_WEBHOOK_URL
         self._enabled = bool(self._webhook_url)
         if not self._enabled:
-            logger.warning("⚠️  FEISHU_WEBHOOK_URL 未配置，消息将仅记录日志不推送")
+            logger.warning("[!] FEISHU_WEBHOOK_URL 未配置，消息将仅记录日志不推送")
 
     # ============================================================
     # 公开接口
@@ -138,7 +138,7 @@ class FeishuNotifier:
         """
         stage_tag = f"【{stage}】" if stage else ""
         content = (
-            f"**❌ 商品上新流程出错 {stage_tag}**\n"
+            f"**[x] 商品上新流程出错 {stage_tag}**\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"错误信息：\n"
             f"`{error_message}`\n"
@@ -149,7 +149,7 @@ class FeishuNotifier:
         )
         return self._send_card(
             content_markdown=content,
-            title=f"❌ 上新失败 {stage_tag}",
+            title=f"[x] 上新失败 {stage_tag}",
             color="red",
         )
 
@@ -201,20 +201,20 @@ class FeishuNotifier:
             if resp.status_code == 200:
                 body = resp.json()
                 if body.get("code") == 0:
-                    logger.debug("✅ 飞书消息发送成功: %s", title)
+                    logger.debug("[OK] 飞书消息发送成功: %s", title)
                     return True
                 else:
                     logger.error(
-                        "❌ 飞书 API 返回错误: %s", body.get("msg", "未知")
+                        "[x] 飞书 API 返回错误: %s", body.get("msg", "未知")
                     )
             else:
                 logger.error(
-                    "❌ 飞书 Webhook HTTP %d: %s",
+                    "[x] 飞书 Webhook HTTP %d: %s",
                     resp.status_code,
                     resp.text[:200],
                 )
         except requests.RequestException as e:
-            logger.error("❌ 飞书 Webhook 请求失败: %s", e)
+            logger.error("[x] 飞书 Webhook 请求失败: %s", e)
 
         return False
 
@@ -287,6 +287,6 @@ if __name__ == "__main__":
     )
 
     if result:
-        print("✅ 飞书通知发送成功（或已记录日志）")
+        print("[OK] 飞书通知发送成功（或已记录日志）")
     else:
-        print("⚠️  飞书通知未发送（Webhook 未配置或发送失败）")
+        print("[!] 飞书通知未发送（Webhook 未配置或发送失败）")
