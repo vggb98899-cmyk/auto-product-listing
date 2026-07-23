@@ -60,8 +60,10 @@ def run_pipeline(product_url: str, send_notification: bool = True) -> Path:
     # AI生成（失败用本地降级，不影响流程）
     _step_ai_generate(ctx)
 
-    # 图片转存（v3.0：下载1688图片 → 上传sm.ms → 替换URL）
-    # 只有配置了 SMMS_TOKEN 才会执行
+    # 翻译成英文（v4.0：AI生成的中文内容 → DeepSeek翻译 → 英文）
+    _step_translate(ctx)
+
+    # 图片下载到本地
     _step_rehost_images(ctx)
 
     # CSV导出（失败直接抛异常）
@@ -174,7 +176,7 @@ def _step_ai_generate(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤2/5：AI生成营销内容")
+    logger.info("步骤2/6：AI生成营销内容")
     logger.info("─" * 40)
 
     product = ctx.get("product")
@@ -203,6 +205,41 @@ def _step_ai_generate(ctx: dict) -> bool:
         return False
 
 
+def _step_translate(ctx: dict) -> None:
+    """步骤3/6：将AI生成的中文内容翻译成英文。
+
+    调用 DeepSeek API 翻译，保留营销语气。
+    翻译失败不阻塞流程（CSV中英文列留空）。
+    """
+    logger.info("")
+    logger.info("─" * 40)
+    logger.info("步骤3/6：翻译成英文")
+    logger.info("─" * 40)
+
+    ai_content = ctx.get("ai_content")
+    if not ai_content or not ai_content.titles:
+        logger.warning("跳过翻译：无中文内容")
+        return
+
+    try:
+        from translator import translate_to_english
+
+        # 用AI生成的第1个标题和描述作为翻译源
+        en_result = translate_to_english(
+            chinese_title=ai_content.titles[0],
+            chinese_description=ai_content.description,
+        )
+        ctx["en_content"] = en_result
+
+        if en_result.title:
+            logger.info("英文标题: %s", en_result.title[:50])
+        else:
+            logger.warning("翻译未返回英文标题")
+
+    except Exception as e:
+        logger.warning("翻译步骤异常: %s（跳过，CSV英文列留空）", e)
+
+
 def _step_rehost_images(ctx: dict) -> None:
     """步骤3.5：图片转存（1688 → sm.ms 图床）。
 
@@ -225,7 +262,7 @@ def _step_rehost_images(ctx: dict) -> None:
 
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤3/5：下载图片到本地")
+    logger.info("步骤4/6：下载图片到本地")
     logger.info("─" * 40)
 
     try:
@@ -261,7 +298,7 @@ def _step_export_csv(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤4/5：生成Shopify CSV")
+    logger.info("步骤5/6：生成Shopify CSV")
     logger.info("─" * 40)
 
     product = ctx.get("product")
@@ -283,6 +320,8 @@ def _step_export_csv(ctx: dict) -> bool:
             ai_description=ai_content.description if ai_content else "",
             vendor="",
             spec_options=product.spec_options,
+            en_title=ctx["en_content"].title if ctx.get("en_content") else "",
+            en_description=ctx["en_content"].description if ctx.get("en_content") else "",
         )
         ctx["csv_path"] = csv_path
 
@@ -301,7 +340,7 @@ def _step_notify(ctx: dict) -> bool:
     """
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤5/5：发送飞书通知")
+    logger.info("步骤6/6：发送飞书通知")
     logger.info("─" * 40)
 
     csv_path = ctx.get("csv_path")
@@ -316,12 +355,15 @@ def _step_notify(ctx: dict) -> bool:
         from notifier import FeishuNotifier
 
         notifier = FeishuNotifier()
+        en_content = ctx.get("en_content")
         result = notifier.send_product_notification(
             csv_path=csv_path,
             ai_titles=ai_content.titles if ai_content else [],
             ai_description=ai_content.description if ai_content else "",
             product_title=product.title if product else "",
             spec_options=product.spec_options if product else None,
+            en_title=en_content.title if en_content else "",
+            en_description=en_content.description if en_content else "",
         )
 
         if result:

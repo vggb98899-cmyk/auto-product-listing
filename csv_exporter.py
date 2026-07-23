@@ -49,8 +49,10 @@ logger = setup_logger(__name__)
 # v1.0 只用前9列（单规格）；v2.0 增加 Option 列支持变体
 SHOPIFY_CSV_HEADERS = [
     "Handle",           # 商品唯一标识（URL Slug）
-    "Title",            # 商品标题（显示在商品页）
-    "Body (HTML)",      # 商品详情描述（支持HTML）
+    "Title",            # 商品标题（中文）
+    "Title (EN)",       # 商品标题（英文，v4.0 翻译）
+    "Body (HTML)",      # 商品详情描述（中文HTML）
+    "Body HTML (EN)",   # 商品详情描述（英文，v4.0 翻译）
     "Vendor",           # 供应商/品牌
     "Status",           # active 或 draft
     "Option1 Name",     # 规格维度名称（如"颜色"）
@@ -102,6 +104,8 @@ def create_shopify_csv(
     ai_description: str,
     vendor: str = "",
     spec_options: list[dict] | None = None,
+    en_title: str = "",
+    en_description: str = "",
 ) -> Path:
     """生成一行 Shopify 导入格式的 CSV 文件。
 
@@ -193,7 +197,9 @@ def create_shopify_csv(
                 writer.writerow({
                     "Handle": handle,
                     "Title": product_title if i == 0 else "",
+                    "Title (EN)": en_title if i == 0 else "",
                     "Body (HTML)": combined_body if i == 0 else "",
+                    "Body HTML (EN)": _build_en_body(en_description) if i == 0 else "",
                     "Vendor": vendor if i == 0 else "",
                     "Status": "draft" if i == 0 else "",
                     "Option1 Name": option_name if i == 0 else "",
@@ -211,7 +217,9 @@ def create_shopify_csv(
             writer.writerow({
                 "Handle": handle,
                 "Title": product_title,
+                "Title (EN)": en_title,
                 "Body (HTML)": combined_body,
+                "Body HTML (EN)": _build_en_body(en_description),
                 "Vendor": vendor,
                 "Status": "draft",
                 "Option1 Name": "",
