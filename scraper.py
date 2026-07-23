@@ -222,8 +222,9 @@ def fetch_product_page(page: Page, product_url: str) -> str:
     logger.info("正在打开商品详情页...")
     page.goto(product_url, wait_until="domcontentloaded", timeout=PAGE_LOAD_TIMEOUT)
 
-    # 等待网络请求基本空闲（但不是完全空闲，因为1688的埋点请求一直有）
-    page.wait_for_load_state("networkidle", timeout=PAGE_LOAD_TIMEOUT)
+    # 等待页面 load 事件（HTML+资源下载完成，但不要求网络完全空闲）
+    # 注意：不能用 networkidle，1688页面有持续埋点请求永远不会空闲
+    page.wait_for_load_state("load", timeout=PAGE_LOAD_TIMEOUT)
     logger.info("页面初步加载完成")
 
     # 额外等待，确保 JS 渲染完成
