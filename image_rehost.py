@@ -38,10 +38,10 @@ IMGBB_UPLOAD_URL = "https://imgbb/api/v2/upload"
 
 def rehost_image(
     image_url: str,
-    imgbb_token: str,
+    imgbb_token: str = "",
     handle: str = "",
 ) -> Optional[str]:
-    """将图片从原始URL转存到 imgbb 图床。
+    """将1688商品图片下载到本地 output/images/ 目录。
 
     完整流程：
     1. 从原始URL下载图片到本地临时目录
