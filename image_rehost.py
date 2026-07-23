@@ -16,7 +16,6 @@ imgbb 免费限制：
   - 图片永久有效（只要每年有一次访问）
 """
 
-import base64
 import hashlib
 import time
 from pathlib import Path
@@ -57,11 +56,7 @@ def rehost_image(
         转存后的图片URL，失败返回 None。
     """
     if not image_url:
-        logger.warning("图片URL为空，跳过转存")
-        return None
-
-    if not imgbb_token:
-        logger.warning("IMGBB_TOKEN 未配置，跳过图片转存")
+        logger.warning("图片URL为空，跳过下载")
         return None
 
     # ── 第1步：下载图片 ──
@@ -128,59 +123,6 @@ def _download_image(url: str, handle: str = "") -> Optional[Path]:
         logger.warning("图片下载失败: %s", e)
         return None
 
-
-def _upload_to_imgbb(image_path: Path, token: str) -> Optional[str]:
-    """上传本地图片到 imgbb 图床。
-
-    imgbb API v2 要求：
-    - POST 到 https://imgbb/api/v2/upload
-    - Header: Authorization: {token}
-    - Body: multipart/form-data 带上图片文件
-
-    Args:
-        image_path: 本地图片路径。
-        token: imgbb Secret Token。
-
-    Returns:
-        上传后的公开图片URL，失败返回 None。
-    """
-    try:
-        # imgbb 对上传频率有限制，加0.5秒延迟
-        time.sleep(0.5)
-
-        logger.info("上传到 imgbb: %s", image_path.name)
-
-        with open(image_path, "rb") as f:
-            resp = requests.post(
-                IMGBB_UPLOAD_URL,
-                headers={"Authorization": token},
-                files={"smfile": (image_path.name, f, "image/png")},
-                timeout=30,
-            )
-
-        result = resp.json()
-
-        if result.get("code") == "success":
-            image_url = result["data"]["url"]
-            logger.info("上传成功: %s", image_url)
-            return image_url
-
-        elif result.get("code") == "image_repeated":
-            # 图片已存在，返回已有URL
-            existing_url = result.get("images")
-            if existing_url:
-                logger.info("图片已存在: %s", existing_url)
-                return existing_url
-
-        else:
-            logger.warning("上传失败: %s", result.get("message", "未知错误"))
-
-    except requests.exceptions.Timeout:
-        logger.warning("imgbb 上传超时")
-    except Exception as e:
-        logger.warning("imgbb 上传异常: %s", e)
-
-    return None
 
 
 def _guess_extension(content_type: str, url: str) -> str:

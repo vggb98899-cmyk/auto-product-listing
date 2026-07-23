@@ -225,7 +225,7 @@ def _step_rehost_images(ctx: dict) -> None:
 
     logger.info("")
     logger.info("─" * 40)
-    logger.info("步骤3/5：图片转存（sm.ms 图床）")
+    logger.info("步骤3/5：下载图片到本地")
     logger.info("─" * 40)
 
     try:
